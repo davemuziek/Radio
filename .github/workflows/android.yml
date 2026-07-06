@@ -1,8 +1,9 @@
 name: Build APK
 
 # Self-contained: the whole Android project is packed into this one file.
-# Create ONLY this file in your repo at .github/workflows/android.yml, commit,
-# and the build extracts the project and produces an installable APK.
+# Create ONLY this file at .github/workflows/android.yml, commit, and the build
+# extracts the project and produces an installable APK. On failure it writes the
+# compiler errors into the run's Summary page so they're easy to read on a phone.
 
 on:
   push:
@@ -32,7 +33,23 @@ jobs:
           gradle-version: '8.7'
 
       - name: Build debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon --stacktrace --console=plain 2>&1 | tee build.log
+
+      - name: Surface errors to Summary
+        if: failure()
+        run: |
+          {
+            echo "## Build errors"
+            echo ""
+            echo '```'
+            grep -nE "^e: |error: | FAILED|What went wrong|FAILURE:|Caused by:|Unresolved reference|None of the following" build.log | head -n 60
+            echo ""
+            echo "----- last 40 lines -----"
+            tail -n 40 build.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
